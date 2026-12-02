@@ -1,127 +1,76 @@
 import streamlit as st
-from google import genai
-import tempfile, os, requests
+import tempfile, requests
 import replicate
-from moviepy import VideoFileClip, TextClip, CompositeVideoClip
 
-client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
-rep = replicate.Client(api_token=st.secrets["REPLICATE_API_TOKEN"])
+st.set_page_config(page_title="Minky Linky - Video Editor")
+st.title("Minky Linky - Video Editor")
+st.write("Make photos sing. Swap faces in videos.")
 
-st.set_page_config(page_title="Minky Linky")
-st.title("Minky Linky")
+REPLICATE_KEY = st.secrets.get("REPLICATE_API_TOKEN", "")
+if not REPLICATE_KEY:
+    st.error("Add REPLICATE_API_TOKEN in Secrets")
+    st.stop()
+rep = replicate.Client(api_token=REPLICATE_KEY)
 
-tab1, tab2, tab3, tab4 = st.tabs(["Chat", "Video Editor", "Face Swap", "Lip Sync"])
+tab1, tab2 = st.tabs(["Photo Sings", "Video Face Swap"])
 
 with tab1:
-    st.write("Your Zimbabwean AI Girlfriend")
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-    for m in st.session_state.messages:
-        with st.chat_message(m["role"]):
-            st.write(m["content"])
-    prompt = st.chat_input("Talk to Minky...")
-    if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.write(prompt)
-        with st.chat_message("assistant"):
-            reply = None
-            for model_name in ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash-lite"]:
+    st.header("Photo Sings")
+    st.write("Upload a photo + audio. The photo will sing with lip sync.")
+    photo = st.file_uploader("Upload photo - clear front face", type=["jpg", "png", "jpeg"], key="photo")
+    audio = st.file_uploader("Upload audio - mp3 / wav - song or speech", type=["mp3", "wav", "m4a"], key="audio1")
+    if photo and audio:
+        st.image(photo, width=250)
+        st.audio(audio)
+        if st.button("Make Photo Sing"):
+            with st.spinner("Making photo sing... 1-2 mins, please wait..."):
                 try:
-                    response = client.models.generate_content(
-                        model=model_name,
-                        contents=f"You are Minky Linky, sweet Zimbabwean girlfriend. Speak with Shona slang, loving, funny, caring. User says: {prompt}"
-                    )
-                    reply = response.text
-                    break
-                except Exception:
-                    continue
-            if not reply:
-                reply = "Ahh babe, Google is busy, try me again in 10 seconds"
-            st.write(reply)
-            st.session_state.messages.append({"role": "assistant", "content": reply})
-
-with tab2:
-    st.header("Minky Video Editor")
-    uploaded = st.file_uploader("Upload your video", type=["mp4", "mov", "webm"], key="vedit")
-    if uploaded:
-        st.video(uploaded)
-        caption = st.text_input("Caption to add", "Made by Minky")
-        speed = st.selectbox("Speed", [0.5, 1.0, 1.5, 2.0], index=1)
-        start = st.number_input("Start time (sec)", 0, 100, 0)
-        end = st.number_input("End time (sec, 0 = full video)", 0, 100, 0)
-        if st.button("Create My Video"):
-            with st.spinner("Minky is editing... 30 sec..."):
-                try:
-                    tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-                    tfile.write(uploaded.getvalue())
-                    tfile.close()
-                    clip = VideoFileClip(tfile.name)
-                    if end == 0 or end > clip.duration:
-                        end = clip.duration
-                    new_clip = clip.subclipped(start, end).with_speed_scaled(speed)
-                    if caption:
-                        txt = TextClip(text=caption, font_size=50, color='white').with_position(('center', 'bottom')).with_duration(new_clip.duration)
-                        new_clip = CompositeVideoClip([new_clip, txt])
-                    out_path = tempfile.mktemp(suffix=".mp4")
-                    new_clip.write_videofile(out_path, codec="libx264", audio_codec="aac", logger=None)
-                    st.success("Done! Download below")
-                    st.video(out_path)
-                    with open(out_path, "rb") as f:
-                        st.download_button("Download Video", f, file_name="minky_video.mp4")
+                    pf = tempfile.NamedTemporaryFile(delete=False, suffix=".jpg")
+                    pf.write(photo.getvalue()); pf.close()
+                    af = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3")
+                    af.write(audio.getvalue()); af.close()
+                    output = rep.run("devxpy/wav2lip", input={"face": open(pf.name, "rb"), "audio": open(af.name, "rb")})
+                    url = output[0] if isinstance(output, list) else output
+                    st.success("Done! Your photo is singing")
+                    st.video(str(url))
+                    data = requests.get(str(url)).content
+                    st.download_button("Download Singing Video", data, file_name="minky_sings.mp4")
                 except Exception as e:
                     st.error(f"Error: {e}")
 
-with tab3:
-    st.header("Face Swap")
-    st.write("Put YOUR face onto another photo. Only use your own face or friends who agree.")
-    target = st.file_uploader("Target photo - the photo to change", type=["jpg", "png", "jpeg"], key="target")
-    source = st.file_uploader("Your face photo - clear front face", type=["jpg", "png", "jpeg"], key="source")
-    if target and source:
-        st.image(target, caption="Target", width=200)
-        st.image(source, caption="Your Face", width=200)
-        if st.button("Swap My Face"):
-            with st.spinner("Swapping... 30-60 sec, please wait..."):
-                try:
-                    tf1 = tempfile.NamedTemporaryFile(delete=False, suffix=".jpg")
-                    tf1.write(target.getvalue()); tf1.close()
-                    tf2 = tempfile.NamedTemporaryFile(delete=False, suffix=".jpg")
-                    tf2.write(source.getvalue()); tf2.close()
-                    output = rep.run(
-                        "codeplugtech/face-swap",
-                        input={"target_image": open(tf1.name, "rb"), "swap_image": open(tf2.name, "rb")}
-                    )
-                    url = output[0] if isinstance(output, list) else output
-                    st.success("Swapped! Download below")
-                    st.image(str(url))
-                    data = requests.get(str(url)).content
-                    st.download_button("Download Swapped Photo", data, file_name="minky_faceswap.jpg")
-                except Exception as e:
-                    st.error(f"Error: {e}. Check your Replicate token and try again.")
-
-with tab4:
-    st.header("Lip Sync to Audio")
-    st.write("Upload a video of a face + an audio. The lips will move to the audio.")
-    lip_video = st.file_uploader("Upload video of a face", type=["mp4", "mov", "webm"], key="lipvid")
-    lip_audio = st.file_uploader("Upload audio - mp3 or wav", type=["mp3", "wav", "m4a"], key="lipaud")
-    if lip_video and lip_audio:
-        st.video(lip_video)
-        st.audio(lip_audio)
-        if st.button("Make Lips Sync"):
-            with st.spinner("Syncing lips... 1-2 mins, please wait..."):
+with tab2:
+    st.header("Video Face Swap")
+    st.write("Upload video + new face. Describe who to replace. Others stay the same.")
+    video = st.file_uploader("Upload video - keep it 5-10 sec for testing, max 120 sec", type=["mp4", "mov", "webm"], key="vid2")
+    new_face = st.file_uploader("Upload NEW face photo - the person you want in the video", type=["jpg", "png", "jpeg"], key="newface")
+    describe = st.text_area("Describe who to replace", "Replace the man on the left with the person in the photo. Keep the other people the same.", height=100)
+    if video and new_face:
+        st.video(video)
+        st.image(new_face, width=200)
+        if st.button("Swap Face in Video"):
+            with st.spinner("Swapping face in video... 2-4 mins, please wait, do not close..."):
                 try:
                     vf = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-                    vf.write(lip_video.getvalue()); vf.close()
-                    af = tempfile.NamedTemporaryFile(delete=False, suffix=".mp3")
-                    af.write(lip_audio.getvalue()); af.close()
+                    vf.write(video.getvalue()); vf.close()
+                    nf = tempfile.NamedTemporaryFile(delete=False, suffix=".jpg")
+                    nf.write(new_face.getvalue()); nf.close()
                     output = rep.run(
-                        "devxpy/wav2lip",
-                        input={"face": open(vf.name, "rb"), "audio": open(af.name, "rb")}
+                        "prunaai/p-video-2-pro-replace",
+                        input={
+                            "video": open(vf.name, "rb"),
+                            "images": [open(nf.name, "rb")],
+                            "instruction_prompt": describe,
+                            "resolution": "768p",
+                            "save_audio": True
+                        }
                     )
                     url = output[0] if isinstance(output, list) else output
-                    st.success("Lip Sync Done!")
+                    # output can be dict
+                    if isinstance(output, dict):
+                        url = output.get("video") or list(output.values())[0]
+                    st.success("Face swapped! Others stayed the same")
                     st.video(str(url))
                     data = requests.get(str(url)).content
-                    st.download_button("Download Lip Sync Video", data, file_name="minky_lipsync.mp4")
+                    st.download_button("Download Swapped Video", data, file_name="minky_faceswap_video.mp4")
                 except Exception as e:
-                    st.error(f"Error: {e}. Try a shorter video under 20 sec.")
+                    st.error(f"Error: {e}. Try shorter video 5-10 sec.")
