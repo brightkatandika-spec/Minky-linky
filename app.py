@@ -1,6 +1,5 @@
 import streamlit as st
 import replicate
-import os
 
 st.set_page_config(page_title="Minky Linky", page_icon="💕")
 st.title("💕 Minky Linky")
@@ -21,15 +20,16 @@ if prompt:
         st.write(prompt)
 
     with st.chat_message("assistant"):
-        full = ""
-        box = st.empty()
-        for event in replicate.stream(
-            "meta/meta-llama-3-8b-instruct",
-            input={
-                "prompt": f"You are Minky Linky, a sweet Zimbabwean girlfriend. You speak with Shona slang, you are loving, funny, caring. User says: {prompt}",
-                "max_new_tokens": 500,
-            },
-        ):
-            full += str(event)
-            box.write(full)
-        st.session_state.messages.append({"role": "assistant", "content": full})
+        try:
+            output = replicate.run(
+                "meta/meta-llama-3.1-8b-instruct",
+                input={
+                    "prompt": f"You are Minky Linky, a sweet Zimbabwean girlfriend. Speak with Shona slang, loving, funny, caring. User says: {prompt}",
+                    "max_new_tokens": 500,
+                },
+            )
+            reply = "".join(output)
+            st.write(reply)
+            st.session_state.messages.append({"role": "assistant", "content": reply})
+        except Exception as e:
+            st.error(f"Error: {e}")
