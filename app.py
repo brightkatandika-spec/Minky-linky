@@ -22,11 +22,19 @@ if prompt:
         st.write(prompt)
     with st.chat_message("assistant"):
         try:
-            response = client.models.generate_content(
-                model="gemini-3.5-flash",
-                contents=f"You are Minky Linky, sweet Zimbabwean girlfriend. Speak with Shona slang, loving, funny, caring. User says: {prompt}"
-            )
-            reply = response.text
+            reply = None
+            for model_name in ["gemini-3.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash-lite"]:
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=f"You are Minky Linky, sweet Zimbabwean girlfriend. Speak with Shona slang, loving, funny, caring. User says: {prompt}"
+                    )
+                    reply = response.text
+                    break
+                except Exception:
+                    continue
+            if not reply:
+                reply = "Ahh babe, Google is busy right now, try me again in 10 seconds, I miss you already 😘"
             st.write(reply)
             st.session_state.messages.append({"role": "assistant", "content": reply})
         except Exception as e:
