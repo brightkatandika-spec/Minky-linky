@@ -1,62 +1,110 @@
 import streamlit as st
-import tempfile, os
-
 st.set_page_config(page_title="Minky-Linky", page_icon="🎬", layout="centered")
-
 st.title("🎬 Minky-Linky")
-st.caption("Become the Action Hero - Face Swap Your Own Videos")
+st.caption("Become the Action Hero - Face Swap + Lip Sync")
 
-# FREE LIMIT
-st.info("✨ FREE PLAN: 3 free swaps per day. No subscription needed. Watch an ad for more.")
+# --- FAKE DATABASE FOR NOW (Later we use real database) ---
+if "banned_users" not in st.session_state:
+    st.session_state.banned_users = []
+if "suspended_users" not in st.session_state:
+    st.session_state.suspended_users = []
+if "reports" not in st.session_state:
+    st.session_state.reports = []
 
-# SAFETY RULES
-with st.expander("📜 Rules - Read Before You Swap"):
-st.write("""
-✅ Allowed: Your own face, your own video, friend's face WITH their consent
-❌ NOT Allowed: Presidents, celebrities, footballers, actors, kids under 18
-❌ NOT Allowed: Movies, Netflix, music videos, TV shows
-Only upload videos you own or have permission to use. Max 15 sec.
-All videos get watermark: Made with Minky-Linky AI
-""")
+# --- CHECK IF USER IS BANNED ---
+# In real app, this checks their email/phone
+user_id = st.text_input("Enter your Phone / Email to login:", placeholder="e.g. 0771234567")
+if user_id in st.session_state.banned_users:
+    st.error("🚫 You are BANNED from Minky-Linky for using celebrity faces. Contact admin.")
+    st.stop()
+if user_id in st.session_state.suspended_users:
+    st.warning("⏸️ You are SUSPENDED for 7 days for breaking rules. You cannot generate videos.")
+    st.stop()
 
-# MODE
-mode = st.radio("Choose Mode:", ["🎬 My Own Video", "🦸 Template"])
+# --- PRICING ---
+st.markdown("### 💰 Plans")
+st.markdown("**FREE:** Face Swap Only - 3 ads to generate + 3 ads to download")
+st.markdown("**PRO $5/month:** 5 videos - Face Swap + Lip Sync - No ads")
+st.markdown("**PRO MAX $10/month:** 15 videos - Face Swap + Lip Sync - No ads")
+plan = st.radio("Choose Your Plan:", ["FREE - Face Swap Only", "PRO $5 - 5 Videos", "PRO MAX $10 - 15 Videos"])
 
-face = st.file_uploader("1. Upload FACE PHOTO (your selfie)", type=["jpg","jpeg","png"])
-consent = st.checkbox("I confirm this is my face, or I have permission from this person to use it")
+st.markdown("### 📜 Rules")
+st.markdown("✅ Allowed: Your own face, your own video, your own voice")
+st.markdown("✅ Friend face ONLY with their permission")
+st.markdown("❌ NOT Allowed: Presidents, celebrities, footballers, kids under 18")
+st.markdown("❌ NOT Allowed: Jah Prayzah, Winky D, Madam Boss, Khama Billiat, Hulengende, Spragga, Haaland, Mnangagwa")
+st.markdown("❌ NOT Allowed: Movies, Netflix, music videos")
+st.markdown("If they have followers, you CANNOT use them.")
 
-if mode == "🎬 My Own Video":
-video = st.file_uploader("2. Upload YOUR OWN VIDEO (max 15 sec)", type=["mp4","mov"])
-st.caption("Only your own video. No movies or music videos.")
-else:
-template = st.selectbox("2. Pick a Template:", ["⚽ Footballer - Goal Celebration", "💃 Dancer - Amapiano Dance", "🦸 Superhero - Action Scene", "🪖 Soldier - Action Movie", "🤼 Wrestler - Ring Entrance"])
+mode = st.radio("Choose Mode:", ["My Own Video", "Template"])
+face = st.file_uploader("1. Upload FACE PHOTO (your selfie)", type=["jpg", "jpeg", "png"])
+consent = st.checkbox("I confirm this is my face, or I have permission to use it")
 video = None
-st.success(f"Template selected: {template} - This is our own AI movie, no copyright.")
+if mode == "My Own Video":
+    video = st.file_uploader("2. Upload YOUR OWN VIDEO (max 15 sec)", type=["mp4", "mov"])
+else:
+    template = st.selectbox("2. Pick a Template:", ["Footballer - Goal Celebration", "Dancer - Amapiano Dance", "Superhero - Action Scene", "Soldier - Action Movie", "Wrestler - Ring Entrance"])
+
+st.markdown("### 🎤 3. Lip Sync")
+if plan == "FREE - Face Swap Only":
+    st.warning("Lip Sync is PRO ONLY.")
+    lip_sync = False
+    audio = None
+else:
+    lip_sync = st.checkbox("Enable Lip Sync")
+    audio = None
+    if lip_sync:
+        audio = st.file_uploader("Upload AUDIO for Lip Sync (MP3)", type=["mp3", "wav", "m4a"])
+        if audio:
+            st.audio(audio, format="audio/mp3")
 
 if face:
-st.image(face, caption="Your Face", width=200)
+    st.image(face, caption="Your Face", width=200)
 
-if st.button("✨ GENERATE SWAP", type="primary"):
-if not face:
-st.error("Please upload your face photo first.")
-elif not consent:
-st.error("Please tick the consent box first.")
-elif mode == "🎬 My Own Video" and not video:
-st.error("Please upload your own video first.")
-else:
-st.success("✅ Check passed! Your video is being swapped...")
-st.progress(80)
-if video:
-st.video(video)
-st.markdown("### 🎉 Your Swap is Ready (Demo Preview)")
-st.write("In the full version, your face will be swapped onto the video here with AI.")
-st.write("Watermark: Made with Minky-Linky AI")
-st.button("⬇️ Download Video - Watch Ad First (Free Users)")
-st.caption("PRO users: No ads, no watermark, HD download.")
+if st.button("GENERATE", type="primary"):
+    if not face or not consent or (mode == "My Own Video" and not video):
+        st.error("Please upload face, tick consent, and upload video.")
+    elif lip_sync and not audio:
+        st.error("Upload MP3 for Lip Sync.")
+    else:
+        st.success("Generating...")
+        st.progress(80)
+        if video:
+            st.video(video)
+        st.markdown("### Your Video is Ready")
+        st.markdown("Watermark: Made with Minky-Linky AI")
+        # --- REPORT BUTTON ---
+        st.markdown("---")
+        st.markdown("### 🚨 See a bad video?")
+        report_reason = st.selectbox("Why report?", ["Celebrity face (Haaland, Winky D, etc)", "President / Politician", "Kid under 18", "Movie / Copyright", "Other"])
+        if st.button("REPORT THIS VIDEO"):
+            st.session_state.reports.append(f"User {user_id} reported: {report_reason}")
+            st.success("Reported! Admin will check it. Thank you.")
 
-# ADS FOR FREE USERS
+# --- ADMIN PANEL - ONLY FOR YOU ---
 st.markdown("---")
-st.markdown("📢 **AD - Small Banner Ad (Free Users)**")
-st.caption("Your ad will show here. PRO users see no ads.")
-st.markdown("---")
-st.caption("Minky-Linky | Made in Zimbabwe | Free to use")
+st.markdown("### 🔐 ADMIN PANEL - ONLY FOR OWNER")
+admin_pass = st.text_input("Admin Password:", type="password")
+if admin_pass == "minky123":
+    st.success("Welcome Boss!")
+    st.markdown(f"**Reports ({len(st.session_state.reports)}):**")
+    for r in st.session_state.reports:
+        st.write("- " + r)
+    st.markdown("**Block / Suspend a User:**")
+    bad_user = st.text_input("Enter Phone/Email of bad user to punish:")
+    action = st.radio("Action:", ["SUSPEND 7 Days", "BLOCK FOREVER"])
+    if st.button("APPLY PUNISHMENT"):
+        if action == "SUSPEND 7 Days":
+            st.session_state.suspended_users.append(bad_user)
+            st.warning(f"User {bad_user} SUSPENDED for 7 days.")
+        else:
+            st.session_state.banned_users.append(bad_user)
+            st.error(f"User {bad_user} BLOCKED FOREVER.")
+    st.markdown(f"Banned: {st.session_state.banned_users}")
+    st.markdown(f"Suspended: {st.session_state.suspended_users}")
+    if st.button("Unban All"):
+        st.session_state.banned_users = []
+        st.session_state.suspended_users = []
+        st.success("All users unbanned.")
+
+st.caption("Minky-Linky | Made in Zimbabwe")
