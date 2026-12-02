@@ -10,7 +10,6 @@ st.title("💕 Minky Linky")
 
 tab1, tab2 = st.tabs(["💬 Chat", "🎬 Video Editor"])
 
-# --- CHAT TAB ---
 with tab1:
     st.write("Your Zimbabwean AI Girlfriend")
     if "messages" not in st.session_state:
@@ -40,32 +39,36 @@ with tab1:
             st.write(reply)
             st.session_state.messages.append({"role": "assistant", "content": reply})
 
-# --- VIDEO TAB ---
 with tab2:
     st.header("🎬 Minky Video Editor")
     st.write("Upload a video, trim it, add a caption, download it. FREE!")
     uploaded = st.file_uploader("Upload your video", type=["mp4", "mov", "webm"])
     if uploaded:
-        tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
-        tfile.write(uploaded.read())
-        clip = VideoFileClip(tfile.name)
-        st.video(tfile.name)
-        st.write(f"Original length: {clip.duration:.1f} seconds")
-
-        start = st.slider("Start time (sec)", 0, int(clip.duration), 0)
-        end = st.slider("End time (sec)", 0, int(clip.duration), int(clip.duration))
-        caption = st.text_input("Caption to add (e.g. Made by Minky 💕)", "Made by Minky 💕")
+        # Show preview INSTANTLY, no waiting for moviepy
+        st.video(uploaded)
+        st.success("Video uploaded! Now set options below 👇")
+        caption = st.text_input("Caption to add", "Made by Minky 💕")
         speed = st.selectbox("Speed", [0.5, 1.0, 1.5, 2.0], index=1)
-
+        start = st.number_input("Start time (sec)", 0, 100, 0)
+        end = st.number_input("End time (sec, 0 = full video)", 0, 100, 0)
         if st.button("✨ Create My Video"):
-            with st.spinner("Minky is editing..."):
-                new_clip = clip.subclipped(start, end).with_speed_scaled(speed)
-                if caption:
-                    txt = TextClip(text=caption, font_size=50, color='white', font="DejaVu-Sans-Bold").with_position(('center', 'bottom')).with_duration(new_clip.duration)
-                    new_clip = CompositeVideoClip([new_clip, txt])
-                out_path = tempfile.mktemp(suffix=".mp4")
-                new_clip.write_videofile(out_path, codec="libx264", audio_codec="aac", logger=None)
-                st.success("Done! Download below 👇")
-                st.video(out_path)
-                with open(out_path, "rb") as f:
-                    st.download_button("⬇️ Download Video", f, file_name="minky_video.mp4")
+            with st.spinner("Minky is editing... 30 sec..."):
+                try:
+                    tfile = tempfile.NamedTemporaryFile(delete=False, suffix=".mp4")
+                    tfile.write(uploaded.getvalue())
+                    tfile.close()
+                    clip = VideoFileClip(tfile.name)
+                    if end == 0 or end > clip.duration:
+                        end = clip.duration
+                    new_clip = clip.subclipped(start, end).with_speed_scaled(speed)
+                    if caption:
+                        txt = TextClip(text=caption, font_size=50, color='white', font="DejaVu-Sans-Bold").with_position(('center', 'bottom')).with_duration(new_clip.duration)
+                        new_clip = CompositeVideoClip([new_clip, txt])
+                    out_path = tempfile.mktemp(suffix=".mp4")
+                    new_clip.write_videofile(out_path, codec="libx264", audio_codec="aac", logger=None)
+                    st.success("Done! Download below 👇")
+                    st.video(out_path)
+                    with open(out_path, "rb") as f:
+                        st.download_button("⬇️ Download Video", f, file_name="minky_video.mp4")
+                except Exception as e:
+                    st.error(f"Error: {e} - Try a shorter video or different format")
