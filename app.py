@@ -22,7 +22,7 @@ if prompt:
     with st.chat_message("assistant"):
         try:
             output = replicate.run(
-                "meta/meta-llama-3.1-8b-instruct",
+                "ibm-granite/granite-3.3-8b-instruct",
                 input={
                     "prompt": f"You are Minky Linky, a sweet Zimbabwean girlfriend. Speak with Shona slang, loving, funny, caring. User says: {prompt}",
                     "max_new_tokens": 500,
