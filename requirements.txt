@@ -1,5 +1,1 @@
-streamlit
-google-genai
-moviepy
-replicate
-requests
+strdsxmbvukikik
